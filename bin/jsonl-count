@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/../lib/jsonl.sh"
+
+usage() {
+  cat <<'USAGE'
+usage: jsonl-count [-t] [-k KEY] [file|-]
+Count JSONL records from a file or stdin.
+
+  -t        count physical lines, including blanks
+  -k KEY    count lines containing "KEY":
+  -h        show this help
+USAGE
+}
+
+mode=nonempty
+key=""
+while getopts ":tk:h" opt; do
+  case "$opt" in
+    t) mode=total ;;
+    k) mode=key; key="${OPTARG:-}" ;;
+    h) usage; exit 0 ;;
+    :) printf 'jsonl-count: option -%s needs an argument\n' "$OPTARG" >&2; exit 2 ;;
+    *) printf 'jsonl-count: unknown option -%s\n' "$OPTARG" >&2; exit 2 ;;
+  esac
+done
+shift $((OPTIND - 1))
+
+if [ "$#" -gt 1 ]; then
+  usage >&2
+  exit 2
+fi
+
+file="${1:--}"
+if [ "$file" != "-" ] && [ ! -f "$file" ]; then
+  printf 'jsonl-count: not a file: %s\n' "$file" >&2
+  exit 2
+fi
+
+if [ "$mode" = "key" ] && [ -z "$key" ]; then
+  printf 'jsonl-count: -k requires a non-empty key\n' >&2
+  exit 2
+fi
+
+case "$mode" in
+  total) jsonl_count_total "$file" ;;
+  nonempty) jsonl_count_nonempty "$file" ;;
+  key) jsonl_count_key "$file" "$key" ;;
+esac
